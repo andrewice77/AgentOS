@@ -16,7 +16,7 @@
 # scripts/dev.sh
 # =============================================================================
 
-.PHONY: help run build kill restart check ui rust
+.PHONY: help run build kill restart check ui rust deps-check
 
 ROOT            := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 CARGO_TARGET_DIR := $(ROOT)/src-tauri/target
@@ -35,6 +35,7 @@ help:
 	@echo "  make build        solo build (npm + cargo --release)"
 	@echo "  make ui           solo frontend (npm run build)"
 	@echo "  make rust         solo binario Rust (dopo ui se hai cambiato Svelte)"
+	@echo "  make deps-check   verifica *-dev Linux (GTK/WebKit) via pkg-config"
 	@echo "  make kill         termina processi agentos"
 	@echo "  make restart      kill + run"
 	@echo "  make check        svelte-check"
@@ -61,7 +62,10 @@ ui:
 	@echo "→ npm run build"
 	@cd $(ROOT) && npm run build
 
-rust:
+deps-check:
+	@bash $(ROOT)/scripts/check-linux-deps.sh
+
+rust: deps-check
 	@echo "→ cargo build --release"
 	@cargo build --release --manifest-path $(CARGO_MANIFEST) --bin agentos
 

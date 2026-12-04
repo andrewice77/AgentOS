@@ -61,12 +61,22 @@ Device **cuda** è opzionale e condivide la GPU con Ollama (può andare in OOM).
 
 ## Prerequisiti (Debian/Ubuntu)
 
+Servono i pacchetti **`-dev`** (GTK/WebKit): le sole librerie runtime non bastano e `make` fallisce al link (`rust-lld: unable to find library -lgtk-3`, …). `make deps-check` (e `make rust`/`make restart`) lo verifica via `pkg-config`.
+
 ```bash
 sudo apt update
 sudo apt install -y \
   libwebkit2gtk-4.1-dev build-essential curl wget file \
   libxdo-dev libssl-dev libayatana-appindicator3-dev \
   librsvg2-dev patchelf pkg-config python3
+
+# Se apt fallisce su libpcre2-* (tipico con packages.sury.org/php),
+# allinea PCRE2 a Debian e permetti il downgrade, es.:
+#   sudo apt install -y --allow-downgrades \
+#     libpcre2-16-0=10.42-1+deb12u2 libpcre2-32-0=10.42-1+deb12u2 \
+#     libpcre2-dev=10.42-1+deb12u2 \
+#     libwebkit2gtk-4.1-dev libgtk-3-dev \
+#     libayatana-appindicator3-dev librsvg2-dev
 
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"

@@ -7,7 +7,6 @@ mod debuglog;
 mod llm;
 mod mcp;
 mod memory;
-mod organizer;
 mod permissions;
 mod sessions;
 mod shell;
@@ -159,42 +158,6 @@ pub fn run() {
             });
             crate::mcp::watch::spawn(app.handle().clone());
 
-            // Reminder poller — works even if the UI tab is idle
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                use tauri::Emitter;
-                loop {
-                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                    let Some(state) = handle.try_state::<AppState>() else {
-                        continue;
-                    };
-                    let due = match organizer::due_reminders(&state.db) {
-                        Ok(d) => d,
-                        Err(e) => {
-                            crate::debuglog::warn(None, format!("reminder:poll_err {e}"));
-                            continue;
-                        }
-                    };
-                    for r in due {
-                        if let Err(e) = organizer::mark_fired_or_advance(&state.db, r.id) {
-                            crate::debuglog::warn(None, format!("reminder:mark_fired {e}"));
-                            continue;
-                        }
-                        crate::debuglog::info(
-                            None,
-                            format!("reminder:fired #{} {}", r.id, r.message),
-                        );
-                        let _ = notify_rust::Notification::new()
-                            .summary("AgentOS — promemoria")
-                            .body(&r.message)
-                            .appname("AgentOS")
-                            .sound_name("message-new-instant")
-                            .show();
-                        let _ = handle.emit("reminder-due", &r);
-                    }
-                }
-            });
-
             // DevTools only when explicitly requested (avoids noise in normal use)
             if std::env::var_os("AGENTOS_DEVTOOLS").is_some() {
                 for label in ["avatar", "chat", "main"] {
@@ -239,24 +202,6 @@ pub fn run() {
             commands::reject_memory,
             commands::session_search,
             commands::rebuild_session_fts,
-            commands::list_tasks,
-            commands::create_task,
-            commands::set_task_status,
-            commands::update_task,
-            commands::delete_task,
-            commands::list_reminders,
-            commands::create_reminder,
-            commands::update_reminder,
-            commands::delete_reminder,
-            commands::snooze_reminder,
-            commands::snooze_reminder_tomorrow,
-            commands::reschedule_reminder,
-            commands::list_labels,
-            commands::create_label,
-            commands::update_label_color,
-            commands::recolor_generic_labels,
-            commands::delete_label,
-            commands::set_task_labels,
             commands::get_ledger,
             commands::get_config,
             commands::save_app_config,
@@ -277,7 +222,6 @@ pub fn run() {
             commands::mcp_auth_status,
             commands::logout_mcp_oauth,
             commands::desktop_notify,
-            commands::poll_due_reminders,
             commands::get_debug_logs,
             commands::clear_debug_logs,
             commands::push_debug_log,

@@ -38,7 +38,7 @@ else
   bad "MCP echo server"
 fi
 
-# 3) Rust unit tests (organizer / sessions)
+# 3) Rust unit tests (sessions / web search)
 if (cd "$ROOT/src-tauri" && CARGO_TARGET_DIR="$ROOT/src-tauri/target" cargo test --release --lib -- --nocapture) >/tmp/agentos-cargo-test.log 2>&1; then
   ok "cargo test --lib"
 else
@@ -50,7 +50,7 @@ fi
 BIN="$ROOT/src-tauri/target/release/agentos"
 if [[ -x "$BIN" ]]; then
   ok "binary exists ($BIN)"
-  for s in "chat:resolve_session" "ollama:stream_post" "mcp call" "ricordami"; do
+  for s in "chat:resolve_session" "ollama:stream_post" "mcp call"; do
     if grep -a -F -q "$s" "$BIN"; then
       ok "binary contains '$s'"
     else

@@ -1,7 +1,6 @@
 //! Opt-in web grounding: DuckDuckGo HTML search + fetch of top pages.
 //! The local LLM never chooses URLs; the app retrieves evidence, then the model summarizes.
 
-use crate::organizer;
 use futures_util::future::join_all;
 use regex::Regex;
 use reqwest::Url;
@@ -127,14 +126,10 @@ pub fn is_web_followup(msg: &str) -> bool {
     if parse_command(msg).is_some() {
         return false;
     }
-    if organizer::looks_like_task_create(msg) || organizer::looks_like_reminder_intent(msg) {
-        return false;
-    }
     let l = msg.to_lowercase();
     if l.starts_with("ricorda ")
         || l.starts_with("preferisco ")
         || l.starts_with("dimentica ")
-        || l.starts_with("task:")
         || l.starts_with("mcp ")
         || l.starts_with("cerca:")
         || l.starts_with("cerca nelle")
@@ -1067,7 +1062,7 @@ mod tests {
     #[test]
     fn parse_ignores_session_search() {
         assert!(parse_command("cerca: progetto agentos").is_none());
-        assert!(parse_command("task: comprare latte").is_none());
+        assert!(parse_command("mcp list").is_none());
     }
 
     #[test]
@@ -1088,8 +1083,6 @@ mod tests {
         ));
         assert!(is_profile_request("dammi il link dei suoi profili"));
         assert!(!is_web_followup("grazie"));
-        assert!(!is_web_followup("task: comprare latte"));
-        assert!(!is_web_followup("salva un task: comprare latte"));
         assert!(!is_web_followup("ricorda di comprare il latte"));
     }
 

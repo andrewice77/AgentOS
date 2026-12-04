@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { emit, listen } from "@tauri-apps/api/event";
+  import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import Avatar2D from "$lib/components/Avatar2D.svelte";
   import MarkdownBody from "$lib/components/MarkdownBody.svelte";
@@ -37,7 +37,6 @@
   } | null>(null);
   let voiceCfg = $state<any>(null);
   let listening = $state(false);
-  let alertMsg = $state("");
   let sessions = $state<{ id: string; title: string; updated_at: string }[]>([]);
   let showSessions = $state(false);
 
@@ -110,20 +109,7 @@
       );
       unsubs.push(
         await listen<string>("avatar-state", (ev) => {
-          if (alertMsg && ev.payload !== "notification") return;
           avatarState = ev.payload as AvatarState;
-        }),
-      );
-      unsubs.push(
-        await listen<any>("reminder-due", (ev) => {
-          alertMsg = String(ev.payload?.message ?? "Hai un promemoria");
-          avatarState = "notification";
-        }),
-      );
-      unsubs.push(
-        await listen("reminder-acked", () => {
-          alertMsg = "";
-          if (avatarState === "notification") avatarState = "idle";
         }),
       );
       unsubs.push(
@@ -331,12 +317,6 @@
     showSessions = false;
   }
 
-  function ackAlert() {
-    alertMsg = "";
-    if (avatarState === "notification") avatarState = "idle";
-    void emit("reminder-acked");
-  }
-
   async function approveMem(id: number) {
     try {
       await invoke("approve_memory", { id });
@@ -360,7 +340,7 @@
   <header class="bar" data-tauri-drag-region>
     <div class="who">
       {#key avatarSkin}
-        <Avatar2D state={alertMsg ? "notification" : avatarState} size="sm" skin={avatarSkin} />
+        <Avatar2D state={avatarState} size="sm" skin={avatarSkin} />
       {/key}
       <div>
         <strong>AgentOS</strong>
@@ -453,12 +433,6 @@
           <button type="button" disabled={busy} onclick={() => pickOption(opt)}>{opt}</button>
         {/each}
       </div>
-    </div>
-  {/if}
-  {#if alertMsg}
-    <div class="banner soft alert-banner">
-      <span>Promemoria: {alertMsg}</span>
-      <button class="ghost" type="button" onclick={ackAlert}>Ok, ci penso</button>
     </div>
   {/if}
 

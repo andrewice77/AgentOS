@@ -49,7 +49,6 @@ Realizzare un assistente AI desktop Linux con:
 - avatar semplice con stati visivi
 - LLM locale (Ollama) + connettori cloud opt-in
 - memoria Hermes-core (USER + MEMORY + session search)
-- task / reminder / notifiche
 - client MCP con permission gate
 - action ledger e badge Locale/Cloud
 
@@ -71,7 +70,7 @@ Realizzare un assistente AI desktop Linux con:
 
 - Default: LLM locale (Ollama).
 - Cloud LLM solo su opt-in esplicito (API key in OS keyring).
-- Memoria, sessioni, task e file restano sempre sulla macchina.
+- Memoria, sessioni e file restano sempre sulla macchina.
 - Badge di sessione sempre visibile: `Locale` oppure `Cloud · <provider>`.
 
 ## Human Control
@@ -101,7 +100,7 @@ Sviluppatore / operatore Linux professionista che lavora con codice, server, dat
 ## Naturale
 
 > "Organizzami la giornata"  
-> "Ricordami domani di controllare il server"  
+> "Ricorda che il server di staging è su porta 8081"  
 > "Cosa avevamo deciso sul progetto?"  
 > "Usa il server MCP X per …"
 
@@ -148,11 +147,9 @@ Comportamento:
 - UI "Cosa sa di me" (view / edit / delete)
 - scan base anti prompt-injection sulle entry
 
-## 7.4 Organizer
+## 7.4 Notifiche desktop
 
-- task (create / update / complete)
-- reminder con scheduling
-- notifiche desktop
+- notifiche native generate dai watch MCP (vedi 7.5)
 
 ## 7.5 MCP client
 
@@ -168,7 +165,7 @@ Livelli:
 
 | Livello | Comportamento |
 |---------|----------------|
-| SAFE | Automatico (chat, lettura memoria, reminder) |
+| SAFE | Automatico (chat, lettura memoria) |
 | READ | Config iniziale / whitelist |
 | OPERATE | Conferma utente |
 | ADMIN | Sempre conferma manuale |
@@ -224,7 +221,6 @@ Il progetto è riuscito quando l'utente può dire: *"Questo assistente mi fa ris
 Indicatori:
 
 - utilizzo giornaliero
-- task/reminder gestiti
 - qualità memoria (entry utili, poche correzioni)
 - tool MCP usati con successo sotto approval
 - basso consumo risorse su GPU 8GB
@@ -239,7 +235,6 @@ Indicatori:
 - tray + chat streaming
 - Ollama + cloud opt-in stub
 - memoria Hermes-core
-- task/reminder
 - MCP client + permissions + ledger
 
 ## Milestone 2 — Personal Assistant+ (current)
@@ -267,7 +262,6 @@ Indicatori:
 - [x] Cloud provider configurabile in opt-in con badge visibile
 - [x] Memoria USER/MEMORY persistente + UI di revisione
 - [x] Session search FTS5 operativo
-- [x] Task e reminder funzionanti con notifica
 - [x] Almeno un server MCP configurabile ed eseguibile sotto permission gate
 - [x] Action ledger consultabile
 - [x] Nessun dato inviato a cloud senza opt-in esplicito

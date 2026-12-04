@@ -4,7 +4,6 @@ use crate::db::{insert_ledger, Db};
 use crate::llm::{self, ChatMessage};
 use crate::memory::{self, MemorySnapshot};
 use crate::mcp::McpHub;
-use crate::organizer;
 use crate::sessions;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
@@ -182,17 +181,11 @@ fn system_prompt(snap: &MemorySnapshot, cfg: &AppConfig) -> String {
     let mut base = format!(
         "You are AgentOS, a local-first personal desktop assistant on Linux.\n\
          Be concise, practical, and honest about uncertainty.\n\
-         You can help with organization, memory, and tools.\n\
+         You can help with memory and tools.\n\
          The USER/MEMORY block below is authoritative durable memory already approved by the user.\n\
          Prefer it over guesses when answering personal questions.\n\
          Built-in commands the app handles outside the model: \
          `ricorda …`, `preferisco …`, `dimentica …`, `cosa sai di me`, `cerca: …`, \
-         `task: …`, `salva un task: …`, `ricorda di …`, `lista task`, `completa task N`, \
-         `in corso task N`, `cosa ho fatto` / `task completati`, \
-         `aggiungi al cliente Rossi: …`, `task per Rossi`, `lista etichette`, \
-         `ricordami tra 90 secondi di …`, `ricordami tra 5 minuti di …`, \
-         `ricordami domani alle 9 di …`, \
-         `promemoria: YYYY-MM-DD HH:MM | testo`, \
          `mcp list`, `mcp call server/tool {{…}}`, `approva mcp`.\n\
          When MCP tools are listed below, you may call them yourself with an mcp-call block — \
          do not tell the user to type mcp call unless they ask how.\n\
@@ -202,7 +195,7 @@ fn system_prompt(snap: &MemorySnapshot, cfg: &AppConfig) -> String {
          {{\"question\":\"…\",\"options\":[\"A\",\"B\",\"C\"],\"allow_free_text\":true}}\n\
          ```\n\
          Use short option labels. Prefer this over listing A/B/C only in prose.\n\
-         Never claim you created a reminder, task, or memory entry. \
+         Never claim you created a memory entry. \
          Those are applied only by the app; if a request reached you, it was not saved — \
          tell the user a supported phrasing instead of pretending.\n\
          If the user prefixes a question with `cerca online:` / `cerca sul web:`, \
@@ -243,18 +236,16 @@ async fn maybe_handle_tools(
     }
 
     // --- Remember / preferisco → USER or MEMORY ---
-    let remember = !organizer::looks_like_reminder_intent(user_message)
-        && !organizer::looks_like_task_create(user_message)
-        && (lower.starts_with("ricorda ")
-            || lower.starts_with("remember ")
-            || lower.starts_with("preferisco ")
-            || lower.starts_with("i prefer ")
-            || lower.starts_with("profilo: ")
-            || lower.contains("salva nel profilo")
-            || lower.contains("aggiungi al profilo")
-            || lower.contains("nelle mie preferenze")
-            || (lower.contains("preferisco")
-                && (lower.contains("ricord") || lower.contains("salva"))));
+    let remember = lower.starts_with("ricorda ")
+        || lower.starts_with("remember ")
+        || lower.starts_with("preferisco ")
+        || lower.starts_with("i prefer ")
+        || lower.starts_with("profilo: ")
+        || lower.contains("salva nel profilo")
+        || lower.contains("aggiungi al profilo")
+        || lower.contains("nelle mie preferenze")
+        || (lower.contains("preferisco")
+            && (lower.contains("ricord") || lower.contains("salva")));
     if remember {
         let content = if lower.starts_with("profilo: ") {
             user_message.split_once(':').map(|(_, r)| r.trim()).unwrap_or("").to_string()
@@ -425,268 +416,6 @@ async fn maybe_handle_tools(
             .collect::<Vec<_>>()
             .join("\n");
         return Ok(Some(format!("Risultati session search per «{q}»:\n{body}")));
-    }
-
-    // --- Tasks ---
-    if lower == "lista task"
-        || lower == "lista tasks"
-        || lower == "i miei task"
-        || lower == "cosa ho da fare"
-        || lower == "todo list"
-        || lower.starts_with("lista task")
-    {
-        return Ok(Some(organizer::render_task_list(&state.db)?));
-    }
-
-    if lower.starts_with("task per ")
-        || lower.starts_with("task del cliente ")
-        || lower.starts_with("task del progetto ")
-        || lower.starts_with("task con ")
-        || lower.starts_with("mostra task ")
-    {
-        let q = lower
-            .replacen("task per ", "", 1)
-            .replacen("task del cliente ", "", 1)
-            .replacen("task del progetto ", "", 1)
-            .replacen("task con ", "", 1)
-            .replacen("mostra task ", "", 1)
-            .trim()
-            .to_string();
-        if q.is_empty() {
-            return Ok(Some(
-                "Specifica etichetta/cliente/progetto. Es: `task per Rossi` o `task del progetto sito`."
-                    .into(),
-            ));
-        }
-        return Ok(Some(organizer::tasks_for_label_query(&state.db, &q)?));
-    }
-
-    if lower == "lista etichette"
-        || lower == "lista label"
-        || lower == "le mie etichette"
-        || lower.starts_with("lista etichette")
-    {
-        let labs = organizer::list_labels(&state.db)?;
-        if labs.is_empty() {
-            return Ok(Some(
-                "Nessuna etichetta ancora. Creane una con `task: … cliente Rossi` o dal pannello Organizer."
-                    .into(),
-            ));
-        }
-        let body = labs
-            .iter()
-            .map(|l| format!("#{} · {}:{}", l.id, l.kind, l.name))
-            .collect::<Vec<_>>()
-            .join("\n");
-        return Ok(Some(format!("Etichette:\n{body}")));
-    }
-
-    if lower == "cosa ho fatto"
-        || lower == "cosa ho completato"
-        || lower.starts_with("cosa ho fatto")
-        || lower.starts_with("task completati")
-        || lower.starts_with("lista completati")
-        || lower.starts_with("completati")
-    {
-        let days = if lower.contains("settimana") {
-            7
-        } else if lower.contains("mese") || lower.contains("scorso mese") {
-            30
-        } else if lower.contains("anno") {
-            365
-        } else {
-            30
-        };
-        return Ok(Some(organizer::render_completed_tasks(&state.db, days)?));
-    }
-
-    if lower.starts_with("completa task ")
-        || lower.starts_with("fatto task ")
-        || lower.starts_with("completa #")
-        || lower.starts_with("done task ")
-    {
-        let id_str = user_message
-            .split_whitespace()
-            .last()
-            .unwrap_or("")
-            .trim_start_matches('#');
-        let id: i64 = id_str
-            .parse()
-            .map_err(|_| "Uso: completa task <id>".to_string())?;
-        organizer::set_task_status(&state.db, id, "done")?;
-        let conn = state.db.lock()?;
-        insert_ledger(
-            &conn,
-            "task",
-            "safe",
-            "executed",
-            &format!("completed task #{id}"),
-            &json!({"id": id}),
-        )?;
-        let _ = app.emit("tasks-changed", id);
-        return Ok(Some(format!("Task #{id} completato.")));
-    }
-
-    if lower.starts_with("in corso task ")
-        || lower.starts_with("task in corso ")
-        || lower.starts_with("doing task ")
-    {
-        let id_str = user_message
-            .split_whitespace()
-            .last()
-            .unwrap_or("")
-            .trim_start_matches('#');
-        let id: i64 = id_str
-            .parse()
-            .map_err(|_| "Uso: in corso task <id>".to_string())?;
-        organizer::set_task_status(&state.db, id, "doing")?;
-        let _ = app.emit("tasks-changed", id);
-        return Ok(Some(format!("Task #{id} impostato in corso.")));
-    }
-
-    if lower.starts_with("elimina task ") || lower.starts_with("delete task ") {
-        let id_str = user_message
-            .split_whitespace()
-            .last()
-            .unwrap_or("")
-            .trim_start_matches('#');
-        let id: i64 = id_str
-            .parse()
-            .map_err(|_| "Uso: elimina task <id>".to_string())?;
-        organizer::delete_task(&state.db, id)?;
-        let _ = app.emit("tasks-changed", id);
-        return Ok(Some(format!("Task #{id} eliminato.")));
-    }
-
-    match organizer::parse_task_create(user_message) {
-        organizer::TaskCreate::NeedTitle => {
-            return Ok(Some(
-                "Cosa vuoi salvare come task? Es: `salva un task: comprare il latte` oppure `task: titolo`."
-                    .into(),
-            ));
-        }
-        organizer::TaskCreate::Ready {
-            title,
-            priority,
-            deadline,
-            labels,
-        } => {
-            let id = organizer::create_task(
-                &state.db,
-                &title,
-                "",
-                priority,
-                deadline.as_deref(),
-                &[],
-                &labels,
-            )?;
-            let conn = state.db.lock()?;
-            insert_ledger(
-                &conn,
-                "task",
-                "safe",
-                "executed",
-                &format!("created task #{id}"),
-                &json!({
-                    "title": title,
-                    "priority": priority,
-                    "deadline": deadline,
-                    "labels": labels.iter().map(|l| format!("{}:{}", l.kind, l.name)).collect::<Vec<_>>(),
-                }),
-            )?;
-            let _ = app.emit("tasks-changed", id);
-            let due = deadline
-                .as_deref()
-                .map(|d| format!(" · entro {}", organizer::format_schedule_human(d)))
-                .unwrap_or_default();
-            let labs = if labels.is_empty() {
-                String::new()
-            } else {
-                let body = labels
-                    .iter()
-                    .map(|l| format!("{}:{}", l.kind, l.name))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                format!(" · [{body}]")
-            };
-            return Ok(Some(format!(
-                "Task #{id} creato: {title}{due}{labs}. Lo trovi nel pannello Organizer — non serve approvazione."
-            )));
-        }
-        organizer::TaskCreate::NotATask => {}
-    }
-
-    // --- Reminders (NL, including conversational phrasing) ---
-    if organizer::looks_like_reminder_intent(user_message) {
-        match organizer::parse_reminder_nl(user_message) {
-            Ok(parsed) => {
-                let id = organizer::create_reminder_parsed(&state.db, &parsed)?;
-                let conn = state.db.lock()?;
-                insert_ledger(
-                    &conn,
-                    "reminder",
-                    "safe",
-                    "executed",
-                    &format!("created reminder #{id}"),
-                    &json!({
-                        "schedule": parsed.schedule_rfc3339,
-                        "human": parsed.human,
-                        "message": parsed.message
-                    }),
-                )?;
-                let _ = app.emit("reminders-changed", id);
-                return Ok(Some(format!(
-                    "Reminder #{id} creato per {} — «{}». Ti avviserò a tempo debito.",
-                    parsed.human, parsed.message
-                )));
-            }
-            Err(e) => return Ok(Some(e)),
-        }
-    }
-
-    if lower == "lista reminder"
-        || lower == "lista promemoria"
-        || lower == "i miei promemoria"
-        || lower.starts_with("lista reminder")
-        || lower.starts_with("lista promemoria")
-    {
-        let all = organizer::list_reminders(&state.db)?;
-        let pending: Vec<_> = all.iter().filter(|r| !r.fired && r.enabled).collect();
-        if pending.is_empty() {
-            return Ok(Some(
-                "Nessun promemoria in programma. Prova: `ricordami tra 2 minuti di test`.".into(),
-            ));
-        }
-        let body = pending
-            .iter()
-            .map(|r| {
-                format!(
-                    "#{id} · {when} — {msg}",
-                    id = r.id,
-                    when = organizer::format_schedule_human(&r.schedule),
-                    msg = r.message
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        return Ok(Some(format!("Promemoria attivi:\n{body}")));
-    }
-
-    if lower.starts_with("elimina reminder ")
-        || lower.starts_with("elimina promemoria ")
-        || lower.starts_with("delete reminder ")
-    {
-        let id_str = user_message
-            .split_whitespace()
-            .last()
-            .unwrap_or("")
-            .trim_start_matches('#');
-        let id: i64 = id_str
-            .parse()
-            .map_err(|_| "Uso: elimina promemoria <id>".to_string())?;
-        organizer::delete_reminder(&state.db, id)?;
-        let _ = app.emit("reminders-changed", id);
-        return Ok(Some(format!("Promemoria #{id} eliminato.")));
     }
 
     // --- MCP ---

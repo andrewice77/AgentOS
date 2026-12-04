@@ -17,7 +17,6 @@ Requisiti software per un assistente AI desktop locale con:
 - agent runtime embedded (Rust)
 - LLM locale (Ollama) + cloud opt-in
 - memoria Hermes-core
-- organizer (task/reminder)
 - client MCP + permission manager
 - action ledger
 
@@ -63,9 +62,8 @@ Il sistema funziona senza servizi cloud obbligatori.
 4. Memory System (Hermes-core)
 5. Tool System (built-in + MCP)
 6. Permission Manager
-7. Scheduler / Organizer
-8. Action Ledger
-9. Config & Data directory
+7. Action Ledger
+8. Config & Data directory
 
 ---
 
@@ -198,7 +196,7 @@ Scan entry per pattern injection / exfiltration prima del commit.
 
 ## 7.3 Working memory
 
-Contesto turn corrente e task attivi in SQLite / stato processo.
+Contesto turn corrente in SQLite / stato processo.
 
 ## 7.4 Fuori scope v1
 
@@ -219,8 +217,6 @@ Contesto turn corrente e task attivi in SQLite / stato processo.
 | `memory` | SAFE (+ approval write) | Gestione memoria curata |
 | `session_search` | SAFE | Ricerca sessioni FTS5 |
 | `web_search` | READ | DuckDuckGo + fetch 1–2 pagine (`cerca online:`); fallback Wikipedia/news |
-| `task` | SAFE | CRUD task |
-| `reminder` | SAFE | Crea/modifica reminder |
 
 ## MCP
 
@@ -280,19 +276,9 @@ SAFE | READ | OPERATE | ADMIN
 
 ---
 
-# 10. Scheduler / Organizer
+# 10. Notifiche desktop
 
-## Tasks
-
-Campi: id, title, description, status, priority, deadline, created_at, updated_at
-
-## Reminders / Events
-
-Campi: id, type, schedule (datetime), action/message, enabled
-
-## Notifiche
-
-Notifica desktop nativa (Tauri notification plugin) allo scatto reminder.
+Notifica desktop nativa (`notify-rust`) generata dai watch MCP.
 
 ---
 
@@ -366,18 +352,6 @@ created_at TEXT
 sessions(id, title, created_at, updated_at, provider, model)
 messages(id, session_id, role, content, created_at)
 messages_fts(FTS5 over content)
-```
-
-### tasks
-
-```
-id, title, description, status, priority, deadline, created_at, updated_at
-```
-
-### events
-
-```
-id, type, schedule, message, enabled, created_at
 ```
 
 ### action_ledger
@@ -472,7 +446,6 @@ agentos/
 │   │   ├── llm/
 │   │   ├── mcp/
 │   │   ├── permissions/
-│   │   ├── organizer/
 │   │   └── db/
 │   ├── Cargo.toml
 │   └── tauri.conf.json
@@ -513,9 +486,8 @@ Futuro: profilo compose per agent-core in modalità server/lab.
 - FTS5 session_search
 - UI "Cosa sa di me"
 
-## Sprint D — Organizer + MCP + security
+## Sprint D — MCP + security
 
-- task/reminder/scheduler
 - MCP stdio client
 - permission manager
 - action ledger
@@ -529,7 +501,6 @@ Futuro: profilo compose per agent-core in modalità server/lab.
 - [x] Switch provider cloud con keyring + badge
 - [x] Memory add/replace/remove con limiti e approval
 - [x] session_search restituisce hit FTS5
-- [x] Task/reminder + notifica
 - [x] MCP server stdio configurabile; tool call gated
 - [x] Ledger popolato per ogni tool call
 - [x] Nessuna telemetria / nessun cloud implicito

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { emit, listen } from "@tauri-apps/api/event";
+  import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import Avatar2D from "$lib/components/Avatar2D.svelte";
   import type { AvatarDesktop } from "$lib/components/avatars/BuddyBot.svelte";
@@ -8,7 +8,6 @@
   import { normalizeAvatarSkin } from "$lib/avatar";
   import { avatarLog, runAndLogAvatarProbe } from "$lib/avatarDebug";
   import { applyAvatarShellClass, fetchAvatarDisplayProfile } from "$lib/avatarDisplay";
-  import { playReminderChime } from "$lib/notifyChime";
 
   const SLEEP_DELAY_MS = 20_000;
 
@@ -19,7 +18,6 @@
   let tip = $state(false);
   let dragging = $state(false);
   let dragError = $state("");
-  let pendingAlert = $state("");
   let lastActiveAt = Date.now();
   let sleepTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -46,7 +44,6 @@
       }
     }, SLEEP_DELAY_MS);
   }
-  let chimeTimer: ReturnType<typeof setInterval> | undefined;
   let skipClick = false;
   let overlayOn = $state(false);
   let spriteLeft = $state(0);
@@ -168,7 +165,6 @@
       scheduleSleep();
       unsubs.push(
         await listen<string>("avatar-state", (ev) => {
-          if (pendingAlert && ev.payload !== "notification") return;
           const next = ev.payload as AvatarState;
           const prev = avatarState;
           avatarState = next;
@@ -178,16 +174,6 @@
           } else {
             wakeUp();
           }
-        }),
-      );
-      unsubs.push(
-        await listen<any>("reminder-due", (ev) => {
-          startAlert(String(ev.payload?.message ?? "Hai un promemoria"));
-        }),
-      );
-      unsubs.push(
-        await listen("reminder-acked", () => {
-          clearAlert(false);
         }),
       );
       unsubs.push(
@@ -214,13 +200,6 @@
     poll = setInterval(() => {
       if (!overlayOn || dragging) {
         if (!overlayOn && lastClickthrough) {
-          lastClickthrough = false;
-          void invoke("set_avatar_clickthrough", { ignore: false }).catch(() => {});
-        }
-        return;
-      }
-      if (pendingAlert) {
-        if (lastClickthrough) {
           lastClickthrough = false;
           void invoke("set_avatar_clickthrough", { ignore: false }).catch(() => {});
         }
@@ -256,7 +235,6 @@
       unsubs.forEach((u) => u());
       window.removeEventListener("focus", onFocus);
       if (poll) clearInterval(poll);
-      if (chimeTimer) clearInterval(chimeTimer);
       clearTimeout(sleepTimer);
       void invoke("set_avatar_clickthrough", { ignore: false }).catch(() => {});
     };
@@ -268,43 +246,6 @@
     void applyOverlay(want);
   });
 
-  function startAlert(message: string) {
-    pendingAlert = message.trim() || "Hai un promemoria";
-    avatarState = "notification";
-    wakeUp(); // cancel any pending sleep while we show an alert
-    playReminderChime();
-    if (chimeTimer) clearInterval(chimeTimer);
-    let extra = 0;
-    chimeTimer = setInterval(() => {
-      extra += 1;
-      if (extra >= 3 || !pendingAlert) {
-        if (chimeTimer) clearInterval(chimeTimer);
-        chimeTimer = undefined;
-        return;
-      }
-      playReminderChime();
-    }, 14_000);
-  }
-
-  function clearAlert(broadcast: boolean) {
-    pendingAlert = "";
-    if (chimeTimer) {
-      clearInterval(chimeTimer);
-      chimeTimer = undefined;
-    }
-    if (avatarState === "notification") {
-      avatarState = "idle";
-      if (!chatOpen && !dragging) scheduleSleep();
-    }
-    if (broadcast) void emit("reminder-acked");
-  }
-
-  function ackAlert(e?: Event) {
-    e?.preventDefault();
-    e?.stopPropagation();
-    clearAlert(true);
-  }
-
   async function toggleChat() {
     if (dragging) return;
     wakeUp();
@@ -313,7 +254,7 @@
     } catch (err) {
       console.error(err);
     }
-    if (!chatOpen && avatarState === "idle" && !pendingAlert) scheduleSleep();
+    if (!chatOpen && avatarState === "idle") scheduleSleep();
   }
 
   async function beginDragFrom(clientX: number, clientY: number) {
@@ -417,7 +358,6 @@
   class:dragging
   class:overlay={overlayOn}
   class:glass
-  class:alerting={!!pendingAlert}
   role="application"
   aria-label="Buddy, assistente sul desktop"
   oncontextmenu={openConsole}
@@ -428,8 +368,8 @@
     <canvas bind:this={presentEl}></canvas>
   </div>
 
-  {#if avatarSkin !== "buddy" || (avatarState !== "idle" && avatarState !== "sleeping") || pendingAlert}
-    <div class="glow" class:buddy-glow={avatarSkin === "buddy"} data-state={pendingAlert ? "notification" : avatarState}></div>
+  {#if avatarSkin !== "buddy" || (avatarState !== "idle" && avatarState !== "sleeping")}
+    <div class="glow" class:buddy-glow={avatarSkin === "buddy"} data-state={avatarState}></div>
   {/if}
 
   <div
@@ -448,21 +388,20 @@
       onkeydown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          if (pendingAlert) ackAlert();
-          else void toggleChat();
+          void toggleChat();
         }
       }}
     >
       {#key avatarSkin}
         <Avatar2D
-          state={pendingAlert ? "notification" : avatarState}
+          state={avatarState}
           size="float"
           showLabel={false}
           hideCrest={true}
           skin={avatarSkin}
           live={true}
           roam={avatarRoam}
-          paused={dragging || chatOpen || !!pendingAlert}
+          paused={dragging || chatOpen}
           overlay={overlayOn}
           {onRoamStep}
           stageCanvas={overlayOn ? presentEl ?? null : null}
@@ -470,21 +409,7 @@
       {/key}
     </button>
 
-    {#if pendingAlert}
-      <div
-        class="alert-card"
-        role="alertdialog"
-        tabindex="-1"
-        aria-live="assertive"
-        aria-label="Promemoria"
-        onpointerdown={(e) => e.stopPropagation()}
-      >
-        <p class="alert-msg">{pendingAlert}</p>
-        <button type="button" class="alert-ok" onpointerdown={ackAlert}>Ok, ci penso</button>
-      </div>
-    {/if}
-
-    {#if tip && !dragging && !pendingAlert}
+    {#if tip && !dragging}
       <p class="hint">Tieni premuto: sposta · Clic: chat · Dx: console</p>
     {/if}
     {#if dragError}
@@ -520,13 +445,6 @@
 
   .float-root.dragging {
     cursor: grabbing;
-  }
-
-  .float-root.alerting .glow[data-state="notification"] {
-    animation: alert-glow 1.1s ease-in-out infinite;
-  }
-  .float-root.alerting .glow.buddy-glow[data-state="notification"] {
-    animation: alert-glow-buddy 1.1s ease-in-out infinite;
   }
 
   .float-root.overlay {
@@ -597,50 +515,6 @@
     outline-offset: 4px;
   }
 
-  .alert-card {
-    position: absolute;
-    left: 50%;
-    bottom: 8%;
-    transform: translateX(-50%);
-    z-index: 8;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.4rem;
-    width: min(92%, 210px);
-    padding: 0.55rem 0.65rem 0.5rem;
-    border-radius: 14px;
-    background: rgba(14, 21, 18, 0.92);
-    border: 1px solid rgba(126, 200, 255, 0.45);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    pointer-events: auto;
-  }
-
-  .alert-msg {
-    margin: 0;
-    font-size: 0.72rem;
-    line-height: 1.35;
-    text-align: center;
-    color: #e8f4ff;
-    max-height: 4.2em;
-    overflow: hidden;
-  }
-
-  .alert-ok {
-    border: none;
-    border-radius: 999px;
-    padding: 0.28rem 0.85rem;
-    font-size: 0.7rem;
-    font-weight: 600;
-    cursor: pointer;
-    color: #0e1512;
-    background: #7ec8ff;
-  }
-
-  .alert-ok:hover {
-    filter: brightness(1.08);
-  }
-
   .glow {
     position: absolute;
     width: 140px;
@@ -697,28 +571,5 @@
     color: #f0b4ad;
     border-color: rgba(217, 119, 108, 0.5);
     bottom: 28px;
-  }
-
-  @keyframes alert-glow {
-    0%,
-    100% {
-      opacity: 0.55;
-      transform: scale(1);
-    }
-    50% {
-      opacity: 1;
-      transform: scale(1.22);
-    }
-  }
-  @keyframes alert-glow-buddy {
-    0%,
-    100% {
-      opacity: 0.55;
-      transform: translateX(-50%) scale(1);
-    }
-    50% {
-      opacity: 1;
-      transform: translateX(-50%) scale(1.22);
-    }
   }
 </style>

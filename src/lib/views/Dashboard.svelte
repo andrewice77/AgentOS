@@ -5,7 +5,6 @@
   import Avatar2D from "$lib/components/Avatar2D.svelte";
   import MarkdownBody from "$lib/components/MarkdownBody.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
-  import OrganizerPanel from "$lib/components/OrganizerPanel.svelte";
   import McpPanel from "$lib/components/McpPanel.svelte";
   import type { AvatarState } from "$lib/avatar";
   import { AVATAR_SKINS, normalizeAvatarSkin } from "$lib/avatar";
@@ -19,7 +18,7 @@
     type UiSettings,
   } from "$lib/theme";
 
-  type Tab = "chat" | "memory" | "tasks" | "mcp" | "ledger" | "settings" | "skills" | "debug";
+  type Tab = "chat" | "memory" | "mcp" | "ledger" | "settings" | "skills" | "debug";
   type SettingsSection = "appearance" | "avatar" | "provider" | "voice" | "briefing" | "skills";
 
   let tab = $state<Tab>("chat");
@@ -40,9 +39,6 @@
 
   let memory = $state<any>(null);
   let pending = $state<any[]>([]);
-  let tasks = $state<any[]>([]);
-  let reminders = $state<any[]>([]);
-  let labels = $state<any[]>([]);
   let ledger = $state<any[]>([]);
   let mcpServers = $state<any[]>([]);
   let mcpTools = $state<any[]>([]);
@@ -95,7 +91,6 @@
       label: "Organizzazione",
       items: [
         { id: "memory", label: "Memoria", icon: "🧠", hint: "Cosa sa di te" },
-        { id: "tasks", label: "Organizer", icon: "📋", hint: "Task e promemoria" },
       ],
     },
     {
@@ -125,11 +120,6 @@
       title: "Memoria",
       description: "Informazioni che AgentOS ricorda su di te. Le entry USER definiscono il profilo; MEMORY le note libere.",
       breadcrumb: "Home / Memoria",
-    },
-    tasks: {
-      title: "Organizer",
-      description: "Bacheca a colonne, focus di oggi e agenda promemoria. Cattura anche in chat.",
-      breadcrumb: "Home / Organizer",
     },
     mcp: {
       title: "MCP",
@@ -191,9 +181,6 @@
     pending = data.pending_memory ?? [];
     mcpPending = data.pending_mcp ?? null;
     pendingQuestion = data.pending_question ?? null;
-    tasks = data.tasks ?? [];
-    reminders = data.reminders ?? [];
-    labels = data.labels ?? [];
     ledger = data.ledger ?? [];
     mcpServers = data.mcp_servers ?? [];
     try {
@@ -310,40 +297,6 @@
         }),
       );
       unsubs.push(
-        await listen<any>("reminder-due", async (ev) => {
-          avatarState = "notification";
-          reminders = await invoke<any[]>("list_reminders").catch(() => reminders);
-          debugLines = [
-            ...debugLines,
-            {
-              ts: String(Math.floor(Date.now() / 1000)),
-              level: "info",
-              message: `ui:reminder_due ${ev.payload?.message ?? ""}`,
-            },
-          ].slice(-300);
-        }),
-      );
-      unsubs.push(
-        await listen("reminder-acked", () => {
-          if (avatarState === "notification") avatarState = "idle";
-        }),
-      );
-      unsubs.push(
-        await listen("reminders-changed", async () => {
-          reminders = await invoke<any[]>("list_reminders").catch(() => reminders);
-        }),
-      );
-      unsubs.push(
-        await listen("tasks-changed", async () => {
-          await refreshOrganizer();
-        }),
-      );
-      unsubs.push(
-        await listen("labels-changed", async () => {
-          await refreshOrganizer();
-        }),
-      );
-      unsubs.push(
         await listen("memory-changed", async () => {
           pending = await invoke<any[]>("list_pending_memory").catch(() => pending);
           memory = await invoke("get_memory").catch(() => memory);
@@ -369,17 +322,7 @@
         /* ignore */
       }
 
-      // Soft refresh of reminder list; firing/notify is handled by Rust poller
-      const timer = setInterval(async () => {
-        try {
-          reminders = await invoke("list_reminders");
-        } catch {
-          /* ignore */
-        }
-      }, 30000);
-
       return () => {
-        clearInterval(timer);
         unsubs.forEach((u) => u());
       };
     })();
@@ -437,7 +380,6 @@
       } catch {
         /* keep current snapshot */
       }
-      void refreshOrganizer();
       const reply = (res.reply || streaming || "").trim();
       debugLines = [
         ...debugLines,
@@ -740,19 +682,8 @@
     memStatus = `FTS ricostruito: ${n} messaggi.`;
   }
 
-  async function refreshOrganizer() {
-    try {
-      tasks = await invoke("list_tasks");
-      reminders = await invoke("list_reminders");
-      labels = await invoke("list_labels");
-    } catch {
-      /* ignore */
-    }
-  }
-
   function selectTab(id: Tab) {
     tab = id;
-    if (id === "tasks") void refreshOrganizer();
     if (id === "mcp") void loadMcpStatus();
   }
 
@@ -931,8 +862,7 @@
     </nav>
 
     <p class="hint">
-      Suggerimenti chat: <code>salva un task: …</code>, <code>lista task</code>,
-      <code>cosa ho fatto</code>, <code>ricordami tra 90 secondi di …</code>,
+      Suggerimenti chat: <code>ricorda …</code>, <code>cosa sai di me</code>,
       <code>cerca online: …</code>
     </p>
   </aside>
@@ -1204,9 +1134,6 @@
         {/each}
       </section>
       </div>
-    {:else if tab === "tasks"}
-      <PageHeader title={TAB_META.tasks.title} description={TAB_META.tasks.description} breadcrumb={TAB_META.tasks.breadcrumb} />
-      <OrganizerPanel {tasks} {reminders} {labels} onChanged={refreshOrganizer} />
     {:else if tab === "mcp"}
       <PageHeader title={TAB_META.mcp.title} description={TAB_META.mcp.description} breadcrumb={TAB_META.mcp.breadcrumb}>
         {#snippet actions()}
@@ -1327,7 +1254,7 @@
                 </label>
 
                 <label>
-                  Layout sezioni (Memoria, Task, MCP…)
+                  Layout sezioni (Memoria, MCP…)
                   <select
                     bind:value={config.ui.content_layout}
                     onchange={previewUi}
@@ -1565,7 +1492,7 @@
             {:else if settingsSection === "briefing"}
               <section class="panel stack">
                 <h3>Briefing mattutino</h3>
-                <p class="panel-desc">Un riassunto giornaliero all'apertura della chat, con task e promemoria in scadenza.</p>
+                <p class="panel-desc">Un riassunto giornaliero all'apertura della chat, con i punti salienti della memoria.</p>
                 <label>
                   Abilita briefing
                   <input type="checkbox" bind:checked={config.briefing.enabled} />

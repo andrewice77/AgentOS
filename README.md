@@ -20,7 +20,6 @@ Working title: **AgentOS** — brand definitivo ancora da scegliere (Lar / Famil
 | Streaming Ollama (`think: false` + fallback) | OK |
 | Cloud opt-in OpenAI/Anthropic + keyring + badge | OK |
 | Memoria USER/MEMORY + approval + FTS5 | OK |
-| Task / reminder NL + notifiche desktop | OK |
 | MCP stdio + permission gate + ledger | OK |
 | Server smoke `scripts/mcp_echo.py` | OK |
 
@@ -137,7 +136,7 @@ AgentOS lo imposta già all’avvio su Linux.
 npm run smoke
 ```
 
-Verifica: Ollama raggiungibile, MCP echo stdio, unit test Rust (parser reminder / FTS), binario release presente.
+Verifica: Ollama raggiungibile, MCP echo stdio, unit test Rust (sessioni / FTS), binario release presente.
 
 ## Comandi chat (built-in)
 
@@ -149,9 +148,6 @@ Verifica: Ollama raggiungibile, MCP echo stdio, unit test Rust (parser reminder 
 | `approva memoria N` | Approva pending |
 | `cerca: …` | Session search FTS/LIKE |
 | `cerca online: …` | Ricerca DuckDuckGo (+ Wikipedia/news se DDG è bloccato) e riassunto in chat |
-| `task: …` / `lista task` / `completa task N` | Organizer |
-| `ricordami tra 2 minuti di …` | Reminder NL |
-| `ricordami domani alle 9 di …` | Reminder NL |
 | `mcp list` / `mcp call …` / `approva mcp` | MCP (manuale) |
 
 Con server MCP collegati, in chat basta linguaggio naturale: AgentOS sceglie e chiama i tool da solo (generico: mail, calendar, finance, marketing, …).
